@@ -157,7 +157,7 @@ func EncodeOrig(w io.Writer, img image.Image, o *Options) error {
 //	An error if encoding fails or writing to the io.Writer encounters an issue.
 func EncodeAll(w io.Writer, ani *Animation, o *Options) error {
 	aniBuf := &bytes.Buffer{}
-	frames, alpha, err := writeFrames(ani, aniBuf)
+	frames, alpha, err := writeFrames(ani, aniBuf, nil)
 	if err != nil {
 		return err
 	}
@@ -211,7 +211,7 @@ func writeChunkVP8X(buf io.Writer, bounds image.Rectangle, flagAlpha, flagAni bo
 	buf.Write([]byte{byte(dy), byte(dy >> 8), byte(dy >> 16)})
 }
 
-func writeFrames(ani *Animation, buf *bytes.Buffer) (*bytes.Buffer, bool, error) {
+func writeFrames(ani *Animation, buf *bytes.Buffer, bufPerFrame *bytes.Buffer) (*bytes.Buffer, bool, error) {
 	if len(ani.Images) == 0 {
 		return nil, false, errors.New("must provide at least one image")
 	}
@@ -229,10 +229,9 @@ func writeFrames(ani *Animation, buf *bytes.Buffer) (*bytes.Buffer, bool, error)
 		ani.Disposals[i] = min(ani.Disposals[i], 1)
 	}
 
-	if buf == nil {
-		buf = &bytes.Buffer{}
+	if bufPerFrame == nil {
+		bufPerFrame = &bytes.Buffer{}
 	}
-	bufPerFrame := &bytes.Buffer{}
 
 	var hasAlpha bool
 	for i, img := range ani.Images {
