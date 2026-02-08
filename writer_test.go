@@ -6,11 +6,13 @@ import (
 	//------------------------------
 	"bytes"
 	"reflect"
+
 	//------------------------------
 	//imaging
 	//------------------------------
 	"image"
 	"image/color"
+
 	//------------------------------
 	//testing
 	//------------------------------
@@ -431,6 +433,7 @@ func TestWriteChunkVP8X(t *testing.T) {
 
 func TestWriteFramesErrors(t *testing.T) {
 	frame := generateTestImageNRGBA(0, 0, 64, true)
+	buf := &bytes.Buffer{}
 
 	for id, tt := range []struct {
 		ani         *Animation
@@ -478,7 +481,8 @@ func TestWriteFramesErrors(t *testing.T) {
 			"invalid image size",
 		},
 	} {
-		_, _, err := writeFrames(tt.ani)
+		buf.Reset()
+		_, _, err := writeFrames(tt.ani, buf)
 		if err == nil {
 			t.Errorf("test %v: expected error %v got nil", id, tt.expectedMsg)
 			continue
@@ -494,6 +498,7 @@ func TestWriteFramesErrors(t *testing.T) {
 func TestWriteFrames(t *testing.T) {
 	frame1 := generateTestImageNRGBA(12, 12, 64, false)
 	frame2 := generateTestImageNRGBA(16, 16, 64, true)
+	buf := &bytes.Buffer{}
 
 	for id, tt := range []struct {
 		ani           *Animation
@@ -624,8 +629,8 @@ func TestWriteFrames(t *testing.T) {
 			},
 		},
 	} {
-
-		buffer, alpha, err := writeFrames(tt.ani)
+		buf.Reset()
+		buffer, alpha, err := writeFrames(tt.ani, buf)
 		if err != nil {
 			t.Errorf("test %v: unexpected error %v", id, err)
 			continue
@@ -681,11 +686,7 @@ func TestWriteBitStreamHeader(t *testing.T) {
 		},
 	} {
 		buffer := &bytes.Buffer{}
-		writer := &bitWriter{
-			Buffer:        buffer,
-			BitBuffer:     0,
-			BitBufferSize: 0,
-		}
+		writer := newBitWriter(buffer)
 
 		writeBitStreamHeader(writer, tt.bounds, tt.hasAlpha)
 
@@ -714,7 +715,7 @@ func TestWritBitStreamErrors(t *testing.T) {
 			"invalid image size",
 		},
 	} {
-		_, _, err := writeBitStream(tt.img)
+		_, _, err := writeBitStream(&bytes.Buffer{}, tt.img)
 		if err == nil {
 			t.Errorf("test %v: expected error %v got nil", id, tt.expectedMsg)
 			continue
@@ -792,7 +793,7 @@ func TestWriteBitStream(t *testing.T) {
 			},
 		},
 	} {
-		b, alpha, err := writeBitStream(tt.img)
+		b, alpha, err := writeBitStream(&bytes.Buffer{}, tt.img)
 		if err != nil {
 			t.Errorf("test %v: unexpected error %v", id, err)
 			continue
@@ -840,7 +841,7 @@ func TestWriteBitStreamDataErrors(t *testing.T) {
 		},
 	} {
 		b := &bytes.Buffer{}
-		s := &bitWriter{Buffer: b}
+		s := newBitWriter(b)
 
 		err := writeBitStreamData(s, tt.img, 0, tt.transforms)
 		if err == nil {
@@ -1201,7 +1202,7 @@ func TestWriteBitStreamData(t *testing.T) {
 		},
 	} {
 		b := &bytes.Buffer{}
-		s := &bitWriter{Buffer: b}
+		s := newBitWriter(b)
 
 		err := writeBitStreamData(s, img, tt.colorCacheBits, tt.transforms)
 		if err != nil {
@@ -1295,11 +1296,7 @@ func TestWriteImageData(t *testing.T) {
 		},
 	} {
 		buffer := &bytes.Buffer{}
-		writer := &bitWriter{
-			Buffer:        buffer,
-			BitBuffer:     0,
-			BitBufferSize: 0,
-		}
+		writer := newBitWriter(buffer)
 
 		writeImageData(writer, tt.inputPixels, tt.width, tt.height, tt.isRecursive, tt.colorCacheBits)
 
@@ -1692,6 +1689,113 @@ func TestFlatten(t *testing.T) {
 					continue
 				}
 			}
+		}
+	}
+}
+
+func BenchmarkEncode(b *testing.B) {
+	b.ReportAllocs()
+
+	// Create a test image for benchmarking
+	img := generateTestImageNRGBA(256, 256, 1.0, true)
+	out := &bytes.Buffer{}
+	b.ResetTimer()
+
+	for i := 0; i < b.N; i++ {
+		err := Encode(out, img, &Options{UseExtendedFormat: false})
+		if err != nil {
+			b.Fatalf("Encode failed: %v", err)
+		}
+	}
+}
+
+func BenchmarkEncodeWithBuffer(b *testing.B) {
+	b.ReportAllocs()
+
+	// Create a test image for benchmarking
+	img := generateTestImageNRGBA(256, 256, 1.0, true)
+	out := &bytes.Buffer{}
+	buf := &bytes.Buffer{}
+	b.ResetTimer()
+
+	for i := 0; i < b.N; i++ {
+		err := EncodeWithBuffer(out, img, &Options{UseExtendedFormat: false}, buf)
+		if err != nil {
+			b.Fatalf("Encode failed: %v", err)
+		}
+	}
+}
+
+func BenchmarkEncodeOrig(b *testing.B) {
+	b.ReportAllocs()
+
+	// Create a test image for benchmarking
+	img := generateTestImageNRGBA(256, 256, 1.0, true)
+	out := &bytes.Buffer{}
+	b.ResetTimer()
+
+	for i := 0; i < b.N; i++ {
+		err := EncodeOrig(out, img, &Options{UseExtendedFormat: false})
+		if err != nil {
+			b.Fatalf("Encode failed: %v", err)
+		}
+	}
+}
+
+func BenchmarkWriteFrames(b *testing.B) {
+	b.ReportAllocs()
+
+	// Create a test image for benchmarking
+	ani := &Animation{
+		Images: []image.Image{
+			generateTestImageNRGBA(12, 12, 64, false),
+			generateTestImageNRGBA(16, 16, 64, true),
+		},
+		Durations: []uint{
+			100,
+			20,
+		},
+		Disposals: []uint{
+			0,
+			0,
+		},
+	}
+	b.ResetTimer()
+
+	for i := 0; i < b.N; i++ {
+		_, _, err := writeFrames(ani, &bytes.Buffer{})
+		if err != nil {
+			b.Fatalf("Encode failed: %v", err)
+		}
+	}
+}
+
+func BenchmarkWriteFramesReuseBuffer(b *testing.B) {
+	b.ReportAllocs()
+
+	// Create a test image for benchmarking
+	ani := &Animation{
+		Images: []image.Image{
+			generateTestImageNRGBA(12, 12, 64, false),
+			generateTestImageNRGBA(16, 16, 64, true),
+		},
+		Durations: []uint{
+			100,
+			20,
+		},
+		Disposals: []uint{
+			0,
+			0,
+		},
+	}
+	buf := &bytes.Buffer{}
+	b.ResetTimer()
+
+	for i := 0; i < b.N; i++ {
+		buf.Reset()
+		_, _, err := writeFrames(ani, buf)
+		if err != nil {
+			b.Fatalf("Encode failed: %v", err)
 		}
 	}
 }

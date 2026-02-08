@@ -7,12 +7,14 @@ import (
 	"bytes"
 	"encoding/binary"
 	"io"
+
 	//------------------------------
 	//imaging
 	//------------------------------
 	"image"
 	"image/color"
 	"image/draw"
+
 	//------------------------------
 	//errors
 	//------------------------------
@@ -71,7 +73,41 @@ type Animation struct {
 //
 //	An error if encoding fails or writing to the io.Writer encounters an issue.
 func Encode(w io.Writer, img image.Image, o *Options) error {
-	stream, hasAlpha, err := writeBitStream(img)
+	buf := &bytes.Buffer{}
+	return EncodeWithBuffer(w, img, o, buf)
+}
+
+func EncodeWithBuffer(w io.Writer, img image.Image, o *Options, buf *bytes.Buffer) error {
+	buf.Reset()
+	_, hasAlpha, err := writeBitStream(buf, img)
+	if err != nil {
+		return err
+	}
+
+	// buf.Len() == len(writeChunkVP8X) + len("VP8L") + 4 (uint32) + stream.Len()
+	sz := buf.Len() + 4 + 4
+	if o != nil && o.UseExtendedFormat {
+		// len(ChunkVP8X) == len("VP8X") + chunkLength(uint32) + flag(uint32) + dx(3 byte) + dy(3 byte)
+		sz += 4 + 4 + 4 + 3 + 3
+	}
+
+	w.Write([]byte("RIFF"))
+	binary.Write(w, binary.LittleEndian, uint32(4+sz))
+
+	w.Write([]byte("WEBP"))
+	if o != nil && o.UseExtendedFormat {
+		writeChunkVP8X(w, img.Bounds(), hasAlpha, false)
+	}
+
+	w.Write([]byte("VP8L"))
+	binary.Write(w, binary.LittleEndian, uint32(buf.Len()))
+	w.Write(buf.Bytes())
+
+	return nil
+}
+
+func EncodeOrig(w io.Writer, img image.Image, o *Options) error {
+	stream, hasAlpha, err := writeBitStream(&bytes.Buffer{}, img)
 	if err != nil {
 		return err
 	}
@@ -120,7 +156,8 @@ func Encode(w io.Writer, img image.Image, o *Options) error {
 //
 //	An error if encoding fails or writing to the io.Writer encounters an issue.
 func EncodeAll(w io.Writer, ani *Animation, o *Options) error {
-	frames, alpha, err := writeFrames(ani)
+	aniBuf := &bytes.Buffer{}
+	frames, alpha, err := writeFrames(ani, aniBuf)
 	if err != nil {
 		return err
 	}
@@ -151,7 +188,7 @@ func EncodeAll(w io.Writer, ani *Animation, o *Options) error {
 	return nil
 }
 
-func writeChunkVP8X(buf *bytes.Buffer, bounds image.Rectangle, flagAlpha, flagAni bool) {
+func writeChunkVP8X(buf io.Writer, bounds image.Rectangle, flagAlpha, flagAni bool) {
 	buf.Write([]byte("VP8X"))
 	binary.Write(buf, binary.LittleEndian, uint32(10))
 
@@ -174,7 +211,7 @@ func writeChunkVP8X(buf *bytes.Buffer, bounds image.Rectangle, flagAlpha, flagAn
 	buf.Write([]byte{byte(dy), byte(dy >> 8), byte(dy >> 16)})
 }
 
-func writeFrames(ani *Animation) (*bytes.Buffer, bool, error) {
+func writeFrames(ani *Animation, buf *bytes.Buffer) (*bytes.Buffer, bool, error) {
 	if len(ani.Images) == 0 {
 		return nil, false, errors.New("must provide at least one image")
 	}
@@ -192,18 +229,22 @@ func writeFrames(ani *Animation) (*bytes.Buffer, bool, error) {
 		ani.Disposals[i] = min(ani.Disposals[i], 1)
 	}
 
-	buf := &bytes.Buffer{}
+	if buf == nil {
+		buf = &bytes.Buffer{}
+	}
+	bufPerFrame := &bytes.Buffer{}
 
 	var hasAlpha bool
 	for i, img := range ani.Images {
-		stream, alpha, err := writeBitStream(img)
+		bufPerFrame.Reset()
+		stream, alpha, err := writeBitStream(bufPerFrame, img)
 		if err != nil {
 			return nil, false, err
 		}
 
 		hasAlpha = hasAlpha || alpha
 
-		w := &bitWriter{Buffer: buf}
+		w := newBitWriter(buf)
 		w.writeBytes([]byte("ANMF"))
 		w.writeBits(uint64(16+8+stream.Len()), 32)
 
@@ -227,7 +268,7 @@ func writeFrames(ani *Animation) (*bytes.Buffer, bool, error) {
 	return buf, hasAlpha, nil
 }
 
-func writeBitStream(img image.Image) (*bytes.Buffer, bool, error) {
+func writeBitStream(b *bytes.Buffer, img image.Image) (*bytes.Buffer, bool, error) {
 	if img == nil {
 		return nil, false, errors.New("image is nil")
 	}
@@ -244,11 +285,11 @@ func writeBitStream(img image.Image) (*bytes.Buffer, bool, error) {
 
 	rgba := image.NewNRGBA(image.Rect(0, 0, img.Bounds().Dx(), img.Bounds().Dy()))
 	draw.Draw(rgba, rgba.Bounds(), img, img.Bounds().Min, draw.Src)
+	isOpaque := rgba.Opaque()
 
-	b := &bytes.Buffer{}
-	s := &bitWriter{Buffer: b}
+	s := newBitWriter(b)
 
-	writeBitStreamHeader(s, rgba.Bounds(), !rgba.Opaque())
+	writeBitStreamHeader(s, rgba.Bounds(), !isOpaque)
 
 	var transforms [4]bool
 	transforms[transformPredict] = !isIndexed
@@ -267,7 +308,7 @@ func writeBitStream(img image.Image) (*bytes.Buffer, bool, error) {
 		b.Write([]byte{0x00})
 	}
 
-	return b, !rgba.Opaque(), nil
+	return b, !isOpaque, nil
 }
 
 func writeBitStreamHeader(w *bitWriter, bounds image.Rectangle, hasAlpha bool) {

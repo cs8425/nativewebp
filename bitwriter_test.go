@@ -56,6 +56,7 @@ func TestWriteBits(t *testing.T) {
 			buffer := &bytes.Buffer{}
 			buffer.Write(tt.initialBuffer)
 			writer := bitWriter{
+				b:             make([]byte, 1),
 				Buffer:        buffer,
 				BitBuffer:     tt.initialBitBuf,
 				BitBufferSize: tt.initialBufSize,
@@ -65,8 +66,8 @@ func TestWriteBits(t *testing.T) {
 
 			// Validate state
 			if !tt.expectPanic {
-				if !bytes.Equal(writer.Buffer.Bytes(), tt.expectedBuffer) {
-					t.Errorf("test %v: buffer mismatch: expected %v, got %v", id, tt.expectedBuffer, writer.Buffer.Bytes())
+				if !bytes.Equal(buffer.Bytes(), tt.expectedBuffer) {
+					t.Errorf("test %v: buffer mismatch: expected %v, got %v", id, tt.expectedBuffer, buffer.Bytes())
 				}
 				if writer.BitBuffer != tt.expectedBitBuf {
 					t.Errorf("test %v: bit buffer mismatch: expected %v, got %v", id, tt.expectedBitBuf, writer.BitBuffer)
@@ -99,6 +100,7 @@ func TestWriteBytes(t *testing.T) {
 		buffer := &bytes.Buffer{}
 		buffer.Write(tt.initialBuffer)
 		writer := bitWriter{
+			b:             make([]byte, 1),
 			Buffer:        buffer,
 			BitBuffer:     tt.initialBitBuf,
 			BitBufferSize: tt.initialBufSize,
@@ -106,8 +108,8 @@ func TestWriteBytes(t *testing.T) {
 
 		writer.writeBytes(tt.values)
 
-		if !bytes.Equal(writer.Buffer.Bytes(), tt.expectedBuffer) {
-			t.Errorf("test %v: buffer mismatch: expected %v, got %v", id, tt.expectedBuffer, writer.Buffer.Bytes())
+		if !bytes.Equal(buffer.Bytes(), tt.expectedBuffer) {
+			t.Errorf("test %v: buffer mismatch: expected %v, got %v", id, tt.expectedBuffer, buffer.Bytes())
 		}
 
 		if writer.BitBuffer != tt.expectedBitBuf {
@@ -142,6 +144,7 @@ func TestWriteCode(t *testing.T) {
 		buffer := &bytes.Buffer{}
 		buffer.Write(tt.initialBuffer)
 		writer := bitWriter{
+			b:             make([]byte, 1),
 			Buffer:        buffer,
 			BitBuffer:     tt.initialBitBuf,
 			BitBufferSize: tt.initialBufSize,
@@ -156,8 +159,8 @@ func TestWriteCode(t *testing.T) {
 			writer.writeCode(tt.code)
 		}()
 
-		if !bytes.Equal(writer.Buffer.Bytes(), tt.expectedBuffer) {
-			t.Errorf("test %v: buffer mismatch: expected %v, got %v", id, tt.expectedBuffer, writer.Buffer.Bytes())
+		if !bytes.Equal(buffer.Bytes(), tt.expectedBuffer) {
+			t.Errorf("test %v: buffer mismatch: expected %v, got %v", id, tt.expectedBuffer, buffer.Bytes())
 		}
 
 		if writer.BitBuffer != tt.expectedBitBuf {
@@ -189,6 +192,7 @@ func TestWriteThrough(t *testing.T) {
 		buffer := &bytes.Buffer{}
 		buffer.Write(tt.initialBuffer)
 		writer := bitWriter{
+			b:             make([]byte, 1),
 			Buffer:        buffer,
 			BitBuffer:     tt.initialBitBuf,
 			BitBufferSize: tt.initialBufSize,
@@ -196,8 +200,8 @@ func TestWriteThrough(t *testing.T) {
 
 		writer.writeThrough()
 
-		if !bytes.Equal(writer.Buffer.Bytes(), tt.expectedBuffer) {
-			t.Errorf("test %v: buffer mismatch: expected %v, got %v", id, tt.expectedBuffer, writer.Buffer.Bytes())
+		if !bytes.Equal(buffer.Bytes(), tt.expectedBuffer) {
+			t.Errorf("test %v: buffer mismatch: expected %v, got %v", id, tt.expectedBuffer, buffer.Bytes())
 		}
 
 		if writer.BitBuffer != tt.expectedBitBuf {
@@ -229,6 +233,7 @@ func TestAlignByte(t *testing.T) {
 		buffer := &bytes.Buffer{}
 		buffer.Write(tt.initialBuffer)
 		writer := bitWriter{
+			b:             make([]byte, 1),
 			Buffer:        buffer,
 			BitBuffer:     tt.initialBitBuf,
 			BitBufferSize: tt.initialBufSize,
@@ -236,8 +241,8 @@ func TestAlignByte(t *testing.T) {
 
 		writer.alignByte()
 
-		if !bytes.Equal(writer.Buffer.Bytes(), tt.expectedBuffer) {
-			t.Errorf("test %v: buffer mismatch: expected %v, got %v", id, tt.expectedBuffer, writer.Buffer.Bytes())
+		if !bytes.Equal(buffer.Bytes(), tt.expectedBuffer) {
+			t.Errorf("test %v: buffer mismatch: expected %v, got %v", id, tt.expectedBuffer, buffer.Bytes())
 		}
 
 		if writer.BitBuffer != tt.expectedBitBuf {

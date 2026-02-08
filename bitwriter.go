@@ -1,16 +1,21 @@
 package nativewebp
 
 import (
-	//------------------------------
-	//general
-	//------------------------------
-	"bytes"
+	"io"
 )
 
 type bitWriter struct {
-	Buffer        *bytes.Buffer
+	b             []byte
+	Buffer        io.Writer
 	BitBuffer     uint64
 	BitBufferSize int
+}
+
+func newBitWriter(w io.Writer) *bitWriter {
+	return &bitWriter{
+		b:      make([]byte, 1),
+		Buffer: w,
+	}
 }
 
 func (w *bitWriter) writeBits(value uint64, n int) {
@@ -55,7 +60,8 @@ func (w *bitWriter) alignByte() {
 
 func (w *bitWriter) writeThrough() {
 	for w.BitBufferSize >= 8 {
-		w.Buffer.WriteByte(byte(w.BitBuffer & 0xFF))
+		w.b[0] = byte(w.BitBuffer & 0xFF)
+		w.Buffer.Write(w.b)
 		w.BitBuffer >>= 8
 		w.BitBufferSize -= 8
 	}

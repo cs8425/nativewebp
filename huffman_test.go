@@ -314,11 +314,7 @@ func TestWritehuffmanCodes(t *testing.T) {
 		},
 	} {
 		buffer := &bytes.Buffer{}
-		writer := &bitWriter{
-			Buffer:        buffer,
-			BitBuffer:     0,
-			BitBufferSize: 0,
-		}
+		writer := newBitWriter(buffer)
 
 		writehuffmanCodes(writer, tt.codes)
 
